@@ -2,13 +2,20 @@ import { useEffect, useState } from "react";
 import { clearCode, getCode, money, useSpend } from "./api";
 import CompetitorWatch from "./CompetitorWatch";
 import CreatorFinder from "./CreatorFinder";
+import EventFinder from "./EventFinder";
 import Gate from "./Gate";
 
-type Tab = "creators" | "watch";
+type Tab = "creators" | "events" | "watch";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "creators", label: "Creator Finder" },
+  { id: "events", label: "Hackathons & Clubs" },
+  { id: "watch", label: "Competitor Watch" },
+];
+const tabFromHash = (): Tab => TABS.find((t) => `#${t.id}` === location.hash)?.id ?? "creators";
 
 export default function App() {
   const [unlocked, setUnlocked] = useState(() => getCode() !== "");
-  const [tab, setTab] = useState<Tab>(() => (location.hash === "#watch" ? "watch" : "creators"));
+  const [tab, setTab] = useState<Tab>(tabFromHash);
   const spend = useSpend();
 
   useEffect(() => {
@@ -16,12 +23,17 @@ export default function App() {
       clearCode();
       setUnlocked(false);
     };
+    const follow = () => setTab(tabFromHash());
     window.addEventListener("gk-locked", lock);
-    return () => window.removeEventListener("gk-locked", lock);
+    window.addEventListener("hashchange", follow);
+    return () => {
+      window.removeEventListener("gk-locked", lock);
+      window.removeEventListener("hashchange", follow);
+    };
   }, []);
 
   useEffect(() => {
-    history.replaceState(null, "", tab === "watch" ? "#watch" : "#creators");
+    history.replaceState(null, "", `#${tab}`);
   }, [tab]);
 
   if (!unlocked) return <Gate onUnlock={() => setUnlocked(true)} />;
@@ -41,15 +53,25 @@ export default function App() {
       </header>
 
       <nav className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "creators"} onClick={() => setTab("creators")}>
-          Creator Finder
-        </button>
-        <button role="tab" aria-selected={tab === "watch"} onClick={() => setTab("watch")}>
-          Competitor Watch
-        </button>
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
       </nav>
 
-      <main>{tab === "creators" ? <CreatorFinder /> : <CompetitorWatch />}</main>
+      {/* All tabs stay mounted so results survive switching tabs. */}
+      <main>
+        <div hidden={tab !== "creators"}>
+          <CreatorFinder />
+        </div>
+        <div hidden={tab !== "events"}>
+          <EventFinder />
+        </div>
+        <div hidden={tab !== "watch"}>
+          <CompetitorWatch />
+        </div>
+      </main>
 
       <footer className="foot">
         <details>
@@ -60,6 +82,13 @@ export default function App() {
             followers, and asks an AI model to score fit for TinyFish's Ambassador Program. Search and Fetch are free,
             so a search costs about a cent of AI. Contact details are only what creators list in their own bio.
             Outreach is drafted on request and never sent by this app.
+          </p>
+          <p>
+            <b>Hackathons &amp; Clubs</b> searches Devpost, MLH, Luma and the open web for upcoming AI and student
+            hackathons, or for university AI and computer science clubs with sponsor pages. It reads each page with
+            TinyFetch, pulls out dates, size, sponsor tiers and the sponsorship contact, drops events that already ended,
+            and scores sponsorship fit. Contacts are kept only if they appear on the page. A sponsorship email is drafted
+            on request and never sent by this app.
           </p>
           <p>
             <b>Competitor Watch</b> keeps a daily TinyMonitor Page Monitor on five competitor pricing pages. When a page

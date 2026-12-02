@@ -1,20 +1,22 @@
 # tinyfish_growthMachine
 
-**Growth Kit for TinyFish**: two growth tools built entirely on TinyFish's own APIs.
+**Growth Kit for TinyFish**: three growth tools built entirely on TinyFish's own APIs.
 
 - **Creator Finder** finds TikTok and Instagram creators (200 to 100k followers) who build with AI, agents, automation or code. It scores each one for fit with TinyFish's Ambassador and Student programs and drafts outreach when you ask.
+- **Hackathons & Clubs** finds upcoming AI and student hackathons, or university AI and CS clubs that take sponsors. It pulls out dates, size, sponsor tiers and the sponsorship contact, scores sponsorship fit, and drafts a sponsorship email when you ask.
 - **Competitor Watch** checks Browserbase, Firecrawl, Apify, Browser Use and Exa pricing pages every day. When a price, free tier or limit changes, it says which TinyFish comparison post is now out of date.
 
 Built on TinyFish APIs. Not an official TinyFish product.
 
-## Why these two
+## Why these three
 
-TinyFish grows through developers. Free Search and Fetch, the Ambassador and Student programs, hackathons, the accelerator and a large set of comparison posts ("TinyFish vs Firecrawl", "Apify alternatives") all bring people in. Two gaps stand out:
+TinyFish grows through developers. Free Search and Fetch, the Ambassador and Student programs, hackathons, the accelerator and a large set of comparison posts ("TinyFish vs Firecrawl", "Apify alternatives") all bring people in. Three gaps stand out:
 
 1. **Creator sourcing.** The programs reward people who already joined, but nothing finds the creators who already teach agents, automation and AI building to an audience. That's especially true on TikTok and Instagram, where TinyFish has little presence.
-2. **Stale comparisons.** Comparison posts rank well and convert, but they go out of date the day a competitor changes pricing.
+2. **Event and campus sourcing.** Sponsored hackathons (NUS, HackerEarth) and the Student and Regional Ambassador programs work, but finding the next event or club to back is manual. Sponsor pages already list dates, audience size, tiers and a contact; nobody is collecting them.
+3. **Stale comparisons.** Comparison posts rank well and convert, but they go out of date the day a competitor changes pricing.
 
-Both tools run on TinyFish itself (TinySearch, TinyFetch, TinyMonitor), so the tool doubles as a demo of the product.
+All three run on TinyFish itself (TinySearch, TinyFetch, TinyMonitor), so the tool doubles as a demo of the product.
 
 ## What it costs
 
@@ -22,6 +24,8 @@ Both tools run on TinyFish itself (TinySearch, TinyFetch, TinyMonitor), so the t
 | --- | --- | --- |
 | One creator search (up to 15 profiles) | $0. Search and Fetch are free within the daily allowance | about $0.01 |
 | One outreach draft | $0 | under $0.01 |
+| One hackathon or club search (up to 10 pages) | $0 | about $0.02 |
+| One sponsorship email draft | $0 | under $0.01 |
 | Competitor Watch, 5 pages daily | $0.005 per run, about $0.75 a month | only when a page changes |
 | Check now (5 pages) | $0.025 | only when a page changes |
 
@@ -35,11 +39,25 @@ The header shows what this browser session has spent.
 3. `creators-score` drops anyone outside 200 to 100k followers. An AI model then scores the rest 0 to 100 with a one-line reason.
 4. `creators-draft` writes a DM only when you click **Draft outreach**. You copy it and send it yourself.
 
+**Hackathons & Clubs**
+1. `events-search` runs two or three TinySearch queries. For hackathons it searches Devpost, MLH and Luma plus the open web, using pages from the last 120 days and looking at next year from September on. For clubs it looks for "sponsor us" pages and sponsorship packets. A region adds a country to the query and geo-targets the search. Results are deduped per organizer (a club's sponsor page and its PDF count once), up to 10 pages.
+2. `events-read` reads each page or PDF with TinyFetch, 5 per call with one retry, and explains failures (blocked, login wall, gone).
+3. `events-score` asks the AI model to pull out only facts on the page (name, dates, location, format, audience, sponsor tiers, sponsorship contact) and score fit 0 to 100. The server then drops listing pages and events that already ended, ignores malformed dates, and **keeps a contact only if it literally appears on the page**, so the model can't invent an email.
+4. `events-draft` writes a sponsorship email only when you click **Draft pitch**. It offers credits, a "Best use of TinyFish" prize, a workshop and an accelerator intro, with `[prize amount]` left for TinyFish to fill in.
+
 **Competitor Watch**
 1. **Start watching** (`watch-setup`) creates one TinyMonitor Page Monitor per pricing page. Each runs daily at 9am New York time and has a purpose describing what counts as a pricing change. The first run is the baseline.
 2. On the deployed site, TinyMonitor posts each daily result to `watch-webhook`. The app keeps the diff and TinyMonitor's own judgment. For relevant changes, it asks the AI model what TinyFish should do, naming the comparison post to update.
 3. **Check now** (`watch-run`) runs every monitor immediately and diffs against the last saved copy.
 4. **Stop watching** (`watch-stop`) deletes the monitors in TinyFish so they stop costing money.
+
+**Special requests (Creator Finder and Hackathons & Clubs)**
+
+Type what you're after in the **Special request** box, for example "makes coding tutorials in Spanish" or "has a web scraping or agents track, in person". The request does two things:
+1. **Search.** The AI turns it into two extra search queries, which run first so matching results lead the list. Searches also pass the request to TinySearch as its `purpose`, which ranks results against it. If that AI step fails, the raw request is used as a query, so search still works.
+2. **Scoring.** Every creator or page is judged against the request: *Matches*, *Partly matches*, *Doesn't match*, or *Can't tell*, with a short note. A clear miss can't score above 40, so it sinks to the bottom. Drafts use the request as their angle when the result fits it.
+
+A request adds well under a cent of AI cost per search. It's capped at 300 characters.
 
 ## Guardrails
 

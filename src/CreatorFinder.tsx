@@ -7,31 +7,34 @@ import {
   type Profile,
   type ReadOutcome,
   type ScoredCreator,
-  type Skipped,
+  type Skipped as SkippedCreator,
 } from "../shared/types";
 import { api, compact } from "./api";
 import { toCsv } from "./csv";
-
-type Phase =
-  | { kind: "idle" }
-  | { kind: "searching" }
-  | { kind: "reading"; done: number; total: number }
-  | { kind: "scoring"; count: number }
-  | { kind: "done" }
-  | { kind: "error"; message: string };
-
-const BATCH = 5;
-const PARALLEL = 3;
+import {
+  DraftPanel,
+  MatchTag,
+  Progress,
+  RequestBox,
+  Skipped,
+  downloadFile,
+  inBatches,
+  isBusy,
+  scoreTier,
+  useDraft,
+  type Phase,
+} from "./ui";
 
 export default function CreatorFinder() {
   const [niche, setNiche] = useState<NicheId>("agents");
   const [platforms, setPlatforms] = useState<Platform[]>(["tiktok", "instagram"]);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [rows, setRows] = useState<ScoredCreator[]>([]);
-  const [skipped, setSkipped] = useState<Skipped[]>([]);
+  const [skipped, setSkipped] = useState<SkippedCreator[]>([]);
   const [ranNiche, setRanNiche] = useState<NicheId>("agents");
-
-  const busy = phase.kind === "searching" || phase.kind === "reading" || phase.kind === "scoring";
+  const [request, setRequest] = useState("");
+  const [ranRequest, setRanRequest] = useState("");
+  const busy = isBusy(phase);
 
   function togglePlatform(p: Platform) {
     setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
@@ -41,38 +44,33 @@ export default function CreatorFinder() {
     setRows([]);
     setSkipped([]);
     setRanNiche(niche);
+    const req = request.trim();
+    setRanRequest(req);
     try {
       setPhase({ kind: "searching" });
-      const { candidates } = await api<{ candidates: Candidate[] }>("creators-search", { niche, platforms });
+      const { candidates } = await api<{ candidates: Candidate[] }>("creators-search", { niche, platforms, request: req });
       if (candidates.length === 0) {
         setPhase({ kind: "error", message: "Search found no creators for this niche. Try another niche or platform." });
         return;
       }
 
-      const batches: Candidate[][] = [];
-      for (let i = 0; i < candidates.length; i += BATCH) batches.push(candidates.slice(i, i + BATCH));
-      let done = 0;
-      setPhase({ kind: "reading", done, total: candidates.length });
-      const outcomes: ReadOutcome[] = [];
-      let next = 0;
-      await Promise.all(
-        Array.from({ length: Math.min(PARALLEL, batches.length) }, async () => {
-          while (next < batches.length) {
-            const batch = batches[next++];
-            try {
-              const res = await api<{ outcomes: ReadOutcome[] }>("creators-read", { candidates: batch });
-              outcomes.push(...res.outcomes);
-            } catch (err) {
-              outcomes.push(...batch.map((candidate) => ({ candidate, failure: (err as Error).message })));
-            }
-            done += batch.length;
-            setPhase({ kind: "reading", done, total: candidates.length });
+      setPhase({ kind: "reading", done: 0, total: candidates.length });
+      const outcomes = await inBatches<Candidate, ReadOutcome>(
+        candidates,
+        5,
+        3,
+        async (batch) => {
+          try {
+            return (await api<{ outcomes: ReadOutcome[] }>("creators-read", { candidates: batch })).outcomes;
+          } catch (err) {
+            return batch.map((candidate) => ({ candidate, failure: (err as Error).message }));
           }
-        }),
+        },
+        (done) => setPhase({ kind: "reading", done, total: candidates.length }),
       );
 
       const readable = outcomes.filter((o): o is Extract<ReadOutcome, { profile: Profile }> => "profile" in o);
-      const unreadable: Skipped[] = outcomes
+      const unreadable: SkippedCreator[] = outcomes
         .filter((o): o is Extract<ReadOutcome, { failure: string }> => "failure" in o)
         .map((o) => ({ candidate: o.candidate, why: o.failure }));
 
@@ -83,8 +81,9 @@ export default function CreatorFinder() {
       }
 
       setPhase({ kind: "scoring", count: readable.length });
-      const scored = await api<{ scored: ScoredCreator[]; skipped: Skipped[] }>("creators-score", {
+      const scored = await api<{ scored: ScoredCreator[]; skipped: SkippedCreator[] }>("creators-score", {
         niche,
+        request: req,
         items: readable.map(({ candidate, profile }) => ({ candidate, profile })),
       });
       setRows(scored.scored);
@@ -97,7 +96,7 @@ export default function CreatorFinder() {
 
   function exportCsv() {
     const csv = toCsv(
-      ["platform", "handle", "profile_url", "followers", "fit_score", "reason", "email", "link", "found_via"],
+      ["platform", "handle", "profile_url", "followers", "fit_score", "reason", "request_match", "match_note", "email", "link", "found_via"],
       rows.map((r) => [
         PLATFORM_LABEL[r.candidate.platform],
         `@${r.profile.handle}`,
@@ -105,16 +104,14 @@ export default function CreatorFinder() {
         r.profile.followers ?? "",
         r.score,
         r.reason,
+        r.match ?? "",
+        r.matchNote ?? "",
         r.profile.email ?? "",
         r.profile.link ?? "",
         r.candidate.evidence.url,
       ]),
     );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `creators-${ranNiche}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadFile(`creators-${ranNiche}-${new Date().toISOString().slice(0, 10)}.csv`, csv);
   }
 
   return (
@@ -145,106 +142,61 @@ export default function CreatorFinder() {
           {busy ? "Working" : "Find creators"}
         </button>
       </div>
+      <RequestBox
+        id="creator-request"
+        value={request}
+        onChange={setRequest}
+        disabled={busy}
+        onSubmit={() => platforms.length > 0 && find()}
+        placeholder="e.g. makes coding tutorials in Spanish, or has reviewed an AI tool in a sponsored video"
+      />
       <p className="hint">
         Searches public posts from the last six months, reads up to 15 public profiles, and keeps creators with 200 to
-        100k followers.
+        100k followers. A special request adds its own searches and is checked against every creator.
       </p>
 
-      <Progress phase={phase} />
+      <Progress phase={phase} noun={{ reading: "profiles", scoring: "creators" }} />
 
       {rows.length > 0 && (
         <>
           <div className="results-head">
             <h2>
               {rows.length} {rows.length === 1 ? "creator" : "creators"}, best fit first
+              {ranRequest && <span className="for-request">for "{ranRequest}"</span>}
             </h2>
             <button onClick={exportCsv}>Export CSV</button>
           </div>
-          <ol className="creators">
+          <ol className="results">
             {rows.map((r) => (
-              <CreatorRow key={r.candidate.profileUrl} row={r} niche={ranNiche} />
+              <CreatorRow key={r.candidate.profileUrl} row={r} niche={ranNiche} request={ranRequest} />
             ))}
           </ol>
         </>
       )}
 
-      {skipped.length > 0 && (
-        <details className="skipped">
-          <summary>
-            {skipped.length} not shown
-          </summary>
-          <ul>
-            {skipped.map((s) => (
-              <li key={s.candidate.profileUrl}>
-                <a href={s.candidate.profileUrl} target="_blank" rel="noreferrer">
-                  @{s.candidate.handle}
-                </a>{" "}
-                <span className="muted">
-                  {PLATFORM_LABEL[s.candidate.platform]}
-                  {s.followers != null ? `, ${compact(s.followers)} followers` : ""}. {s.why}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <Skipped
+        items={skipped.map((s) => ({
+          key: s.candidate.profileUrl,
+          href: s.candidate.profileUrl,
+          label: `@${s.candidate.handle}`,
+          detail: `${PLATFORM_LABEL[s.candidate.platform]}${s.followers != null ? `, ${compact(s.followers)} followers` : ""}. ${s.why}`,
+        }))}
+      />
     </section>
   );
 }
 
-function Progress({ phase }: { phase: Phase }) {
-  if (phase.kind === "idle" || phase.kind === "done") return null;
-  if (phase.kind === "error") return <p className="error">{phase.message}</p>;
-  const label =
-    phase.kind === "searching"
-      ? "Searching public posts"
-      : phase.kind === "reading"
-        ? `Reading profiles: ${phase.done} of ${phase.total}`
-        : `Scoring ${phase.count} creators`;
-  const pct = phase.kind === "searching" ? 10 : phase.kind === "reading" ? 15 + (75 * phase.done) / phase.total : 92;
-  return (
-    <div className="progress" role="status" aria-live="polite">
-      <span>{label}</span>
-      <div className="bar">
-        <div style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
-function CreatorRow({ row, niche }: { row: ScoredCreator; niche: NicheId }) {
+function CreatorRow({ row, niche, request }: { row: ScoredCreator; niche: NicheId; request: string }) {
   const { candidate, profile, score, reason } = row;
-  const [draft, setDraft] = useState<string | null>(null);
-  const [drafting, setDrafting] = useState(false);
-  const [draftError, setDraftError] = useState("");
-  const [copied, setCopied] = useState(false);
-
-  async function makeDraft() {
-    setDrafting(true);
-    setDraftError("");
-    try {
-      const res = await api<{ draft: string }>("creators-draft", { niche, candidate, profile });
-      setDraft(res.draft);
-    } catch (err) {
-      setDraftError((err as Error).message);
-    } finally {
-      setDrafting(false);
-    }
-  }
-
-  async function copy() {
-    if (!draft) return;
-    await navigator.clipboard.writeText(draft);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
-  const tier = score >= 80 ? "high" : score >= 50 ? "mid" : "low";
+  const d = useDraft(async () => {
+    const res = await api<{ draft: string }>("creators-draft", { niche, candidate, profile, request });
+    return res.draft;
+  });
   const linkHref = profile.link ? (profile.link.startsWith("http") ? profile.link : `https://${profile.link}`) : null;
 
   return (
-    <li className="creator">
-      <div className={`score ${tier}`} title="Fit score out of 100">
+    <li className="result">
+      <div className={`score ${scoreTier(score)}`} title="Fit score out of 100">
         {score}
       </div>
       <div className="who">
@@ -257,6 +209,7 @@ function CreatorRow({ row, niche }: { row: ScoredCreator; niche: NicheId }) {
           </span>
         </div>
         <p className="reason">{reason}</p>
+        <MatchTag match={row.match} note={row.matchNote} />
         <p className="meta">
           {profile.email || linkHref ? (
             <>
@@ -278,26 +231,16 @@ function CreatorRow({ row, niche }: { row: ScoredCreator; niche: NicheId }) {
             {candidate.evidence.title.slice(0, 90) || "this post"}
           </a>
         </p>
-        {draft !== null && (
-          <div className="draft">
-            <textarea readOnly value={draft} rows={6} />
-            <div className="draft-actions">
-              <button onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-              <button onClick={makeDraft} disabled={drafting}>
-                {drafting ? "Writing" : "Rewrite"}
-              </button>
-            </div>
-          </div>
-        )}
-        {draftError && <p className="error">{draftError}</p>}
+        <DraftPanel d={d} />
       </div>
       <div className="actions">
-        {draft === null && (
-          <button onClick={makeDraft} disabled={drafting}>
-            {drafting ? "Writing" : "Draft outreach"}
+        {d.draft === null && (
+          <button onClick={d.make} disabled={d.drafting}>
+            {d.drafting ? "Writing" : "Draft outreach"}
           </button>
         )}
       </div>
     </li>
   );
 }
+

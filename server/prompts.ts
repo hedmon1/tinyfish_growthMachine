@@ -1,12 +1,24 @@
-import type { Candidate, Profile } from "../shared/types";
+import type { Candidate, EventLead, EventPage, Profile } from "../shared/types";
 import type { Competitor } from "../shared/competitors";
+import type { EventKind, Region } from "../shared/events";
 import type { Niche } from "../shared/niches";
+import { requestRules } from "./request";
 
 export const TINYFISH_CONTEXT = `TinyFish (tinyfish.ai) sells web agents and APIs that let AI agents search, read and act on real websites: TinyAgent (goal-driven browser agent), TinySearch and TinyFetch (free web search and page reading), TinyBrowser and TinyMonitor (scheduled page and topic tracking). It grows through developers: a free Ambassador Program (a $5 credit for each builder you refer, and they get $5 too, plus bounties and event support), a Student Program ($35 in free credits with a school email), hackathons and a $2M accelerator.`;
 
+const matchFields = (request: string | null) =>
+  request ? `,"match":"yes, partly, no or unknown","match_note":"..."` : "";
+
+const requestContext = (request: string | null, angle: string) =>
+  request ? `\n- The growth team was looking for: "${request}". ${angle}` : "";
+
 const STYLE = `Write plainly. No em dashes or en dashes, no hype words (game-changer, revolutionary, unlock, supercharge), no emojis, no exclamation marks.`;
 
-export function scoreMessages(niche: Niche, items: { key: string; candidate: Candidate; profile: Profile }[]) {
+export function scoreMessages(
+  niche: Niche,
+  items: { key: string; candidate: Candidate; profile: Profile }[],
+  request: string | null = null,
+) {
   const creators = items.map(({ key, candidate, profile }) => ({
     key,
     platform: candidate.platform,
@@ -30,16 +42,16 @@ Scoring guide:
 - 80 to 100: regularly builds with AI, agents, automation or code on camera, speaks to builders, could credibly demo TinyFish.
 - 50 to 79: partly relevant, for example general AI tools content with some building, or a builder who posts rarely.
 - 0 to 49: off niche, for example AI news aggregation, motivation, finance, giveaways, faceless repost accounts or celebrities.
-Judge only from the data given. Do not reward follower count; small accounts are fine.
+Judge only from the data given. Do not reward follower count; small accounts are fine.${requestRules(request, "creator")}
 
-Return only JSON: {"results":[{"key":"...","score":0,"reason":"..."}]} with one entry per creator.
+Return only JSON: {"results":[{"key":"...","score":0,"reason":"..."${matchFields(request)}}]} with one entry per creator.
 Each reason is one sentence of at most 18 words saying what they make and why they fit or not. ${STYLE}`,
     },
     { role: "user" as const, content: JSON.stringify(creators) },
   ];
 }
 
-export function draftMessages(niche: Niche, candidate: Candidate, profile: Profile) {
+export function draftMessages(niche: Niche, candidate: Candidate, profile: Profile, request: string | null = null) {
   const student = niche.id === "students";
   return [
     {
@@ -53,7 +65,7 @@ Rules:
 - Open with one specific, true detail from their post or bio. Never invent facts about them.
 - One sentence on what TinyFish does, in terms that matter to their content.
 - Invite them to the Ambassador Program at tinyfish.ai/ambassadors${student ? ", and mention the Student Program at tinyfish.ai/students" : ""}. Say what they get.
-- End with a low-effort question they can answer in one line.
+- End with a low-effort question they can answer in one line.${requestContext(request, "If they fit it, make that the angle of the message, without claiming facts the data doesn't show.")}
 - ${STYLE}
 Return only the message text.`,
     },
@@ -67,6 +79,77 @@ Return only the message text.`,
         topics: profile.topics,
         post_title: candidate.evidence.title,
         post_snippet: candidate.evidence.snippet,
+      }),
+    },
+  ];
+}
+
+export function eventScoreMessages(
+  kind: EventKind,
+  region: Region,
+  pages: EventPage[],
+  today: string,
+  request: string | null = null,
+) {
+  const target =
+    kind === "hackathons"
+      ? "upcoming hackathons, especially AI, agent, automation or developer-tool hackathons, student hackathons and hackathons that list sponsor tiers or partner prizes"
+      : "university AI, machine learning, data science or computer science student clubs that take company sponsors";
+  return [
+    {
+      role: "system" as const,
+      content: `You qualify sponsorship targets for TinyFish's growth team. Today is ${today}.
+
+${TINYFISH_CONTEXT}
+
+TinyFish sponsors to put its APIs in builders' hands: free credits for participants, a "best use of TinyFish" prize, workshops, and a path into its accelerator.
+
+Looking for: ${target}.${region.phrase ? ` Region: ${region.phrase}, but keep good online events open to that region.` : ""}
+
+For each page, extract facts that appear on the page and score sponsorship fit 0 to 100:
+- 80 to 100: builders who would use web agents or APIs, upcoming or active this year, open to sponsors (tiers, prospectus, partner prizes or a sponsor contact).
+- 50 to 79: relevant audience but unclear sponsor path, small, or not AI focused.
+- 0 to 49: weak fit, for example non-technical, high school only, or material from a past year.
+Set is_target false for listing pages, news articles, past events, company pages and anything that is not one specific hackathon or club. Lower the score and say so when the material is clearly from a past year.${requestRules(request, "page")}
+
+Return only JSON: {"results":[{"url":"<the page url exactly as given>","is_target":true,"name":"","kind":"hackathon or club","organizer":null,"start_date":"YYYY-MM-DD or null","end_date":"YYYY-MM-DD or null","location":null,"format":"in person, online or hybrid, or null","audience":"size as stated, e.g. 393 participants, or null","sponsorship":"what the page offers sponsors, with tier names and prices, at most 25 words, or null","contact":"a sponsorship email or contact URL copied exactly from the page, or null","score":0,"reason":"one sentence, at most 20 words, on why it fits or not"${matchFields(request)}}]}
+Never invent dates, numbers or contacts. Use null when the page doesn't say. ${STYLE}`,
+    },
+    {
+      role: "user" as const,
+      content: JSON.stringify(pages.map((p) => ({ url: p.url, title: p.title, text: p.text }))),
+    },
+  ];
+}
+
+export function eventDraftMessages(lead: EventLead, request: string | null = null) {
+  return [
+    {
+      role: "system" as const,
+      content: `You write a first sponsorship email from TinyFish's growth team to the organizers of a ${lead.kind}.
+
+${TINYFISH_CONTEXT}
+
+Rules:
+- First line is "Subject: ..." (under 9 words), then a blank line, then the body.
+- Body 90 to 140 words. Sign off as "[Your name], TinyFish".
+- Open with one specific, true detail about them from the facts given. Never invent facts.
+- Offer what TinyFish can bring: free TinyFish API credits for every ${lead.kind === "hackathon" ? "participant" : "member"}, a "Best use of TinyFish" prize of [prize amount], a hands-on workshop on building web agents, and for standout teams an intro to the TinyFish Accelerator. Keep [prize amount] as a placeholder; never write a number for it.
+- If their sponsor tiers are known, say which one TinyFish would like to discuss, or ask for their prospectus if none is known.
+- End by asking for a 15-minute call.${requestContext(request, "If they fit it, tie the pitch to it, without claiming facts you weren't given.")}
+- ${STYLE}
+Return only the email text.`,
+    },
+    {
+      role: "user" as const,
+      content: JSON.stringify({
+        name: lead.name,
+        organizer: lead.organizer,
+        dates: [lead.startDate, lead.endDate].filter(Boolean).join(" to ") || null,
+        location: lead.location,
+        format: lead.format,
+        audience: lead.audience,
+        sponsorship: lead.sponsorship,
       }),
     },
   ];

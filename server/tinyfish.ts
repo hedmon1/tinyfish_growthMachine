@@ -89,8 +89,9 @@ export async function search(params: {
   includeDomains?: string[];
   afterDate?: string;
   purpose?: string;
+  location?: string;
 }): Promise<SearchResult[]> {
-  const qs = new URLSearchParams({ query: params.query, location: "US", language: "en" });
+  const qs = new URLSearchParams({ query: params.query, location: params.location ?? "US", language: "en" });
   if (params.includeDomains?.length) qs.set("include_domains", params.includeDomains.join(","));
   if (params.afterDate) qs.set("after_date", params.afterDate);
   if (params.purpose) qs.set("purpose", params.purpose);

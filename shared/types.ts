@@ -32,16 +32,50 @@ export type ReadOutcome =
   | { candidate: Candidate; profile: Profile; cached: boolean }
   | { candidate: Candidate; failure: string };
 
+/** How well a result meets the special request. Absent when no request was given. */
+export type RequestMatch = "yes" | "partly" | "no" | "unknown";
+
 export type ScoredCreator = {
   candidate: Candidate;
   profile: Profile;
   score: number;
   reason: string;
+  match?: RequestMatch;
+  matchNote?: string;
 };
 
 export type Skipped = { candidate: Candidate; why: string; followers?: number | null };
 
-export type WatchOutcome = "baseline" | "changed" | "unchanged" | "failed";
+/** A hackathon or club page found through search, before it is read. */
+export type EventCandidate = { url: string; title: string; snippet: string; date?: string };
+
+export type EventPage = { url: string; title: string; text: string };
+
+export type EventRead = { candidate: EventCandidate; page: EventPage } | { candidate: EventCandidate; failure: string };
+
+export type EventLead = {
+  url: string;
+  name: string;
+  kind: "hackathon" | "club";
+  organizer: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  location: string | null;
+  format: string | null;
+  audience: string | null;
+  /** What the page itself offers sponsors: tiers, prices, packet. */
+  sponsorship: string | null;
+  /** An email or URL copied from the page and checked to appear on it. */
+  contact: string | null;
+  score: number;
+  reason: string;
+  match?: RequestMatch;
+  matchNote?: string;
+};
+
+export type EventSkipped = { url: string; title: string; why: string };
+
+export type WatchOutcome ="baseline" | "changed" | "unchanged" | "failed";
 
 export type WatchChange = {
   at: string;
