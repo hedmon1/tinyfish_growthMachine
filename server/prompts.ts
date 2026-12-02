@@ -6,8 +6,8 @@ import { requestRules } from "./request";
 
 export const TINYFISH_CONTEXT = `TinyFish (tinyfish.ai) sells web agents and APIs that let AI agents search, read and act on real websites: TinyAgent (goal-driven browser agent), TinySearch and TinyFetch (free web search and page reading), TinyBrowser and TinyMonitor (scheduled page and topic tracking). It grows through developers: a free Ambassador Program (a $5 credit for each builder you refer, and they get $5 too, plus bounties and event support), a Student Program ($35 in free credits with a school email), hackathons and a $2M accelerator.`;
 
-const matchFields = (request: string | null) =>
-  request ? `,"match":"yes, partly, no or unknown","match_note":"..."` : "";
+/** Example values are real values: cheaper models copy placeholder text literally. */
+const matchFields = (request: string | null) => (request ? `,"match":"partly","match_note":"Meets part of the request"` : "");
 
 const requestContext = (request: string | null, angle: string) =>
   request ? `\n- The growth team was looking for: "${request}". ${angle}` : "";
@@ -109,10 +109,20 @@ Looking for: ${target}.${region.phrase ? ` Region: ${region.phrase}, but keep go
 For each page, extract facts that appear on the page and score sponsorship fit 0 to 100:
 - 80 to 100: builders who would use web agents or APIs, upcoming or active this year, open to sponsors (tiers, prospectus, partner prizes or a sponsor contact).
 - 50 to 79: relevant audience but unclear sponsor path, small, or not AI focused.
-- 0 to 49: weak fit, for example non-technical, high school only, or material from a past year.
-Set is_target false for listing pages, news articles, past events, company pages and anything that is not one specific hackathon or club. Lower the score and say so when the material is clearly from a past year.${requestRules(request, "page")}
+- 0 to 49: weak fit, for example non-technical, high school only, material from a past year, or a hackathon run by one company to promote its own product or platform (those rarely take outside sponsors, and a rival's logo there is unwelcome).
+Set is_target false only for pages that are not about one specific hackathon or club: listing pages of many events, news articles, and company product pages. A sponsor page or prospectus for one specific hackathon or club is a target. Weak fit, a company-run hackathon, a high school audience, a missing request match or old material are not reasons for is_target false: keep is_target true and give a low score with the reason. Lower the score and say so when the material is clearly from a past year.${requestRules(request, "page")}
 
-Return only JSON: {"results":[{"url":"<the page url exactly as given>","is_target":true,"name":"","kind":"hackathon or club","organizer":null,"start_date":"YYYY-MM-DD or null","end_date":"YYYY-MM-DD or null","location":null,"format":"in person, online or hybrid, or null","audience":"size as stated, e.g. 393 participants, or null","sponsorship":"what the page offers sponsors, with tier names and prices, at most 25 words, or null","contact":"a sponsorship email or contact URL copied exactly from the page, or null","score":0,"reason":"one sentence, at most 20 words, on why it fits or not"${matchFields(request)}}]}
+Return only JSON in exactly this shape, one entry per page (the values shown are an example):
+{"results":[{"url":"https://example.devpost.com/","is_target":true,"name":"Example AI Hackathon","kind":"hackathon","organizer":"Example University","start_date":"2027-03-12","end_date":"2027-03-14","location":"Melbourne","format":"hybrid","audience":"1,010 students","sponsorship":"Bronze $1,000 to Gold $5,000, API demo slot at Gold","contact":"sponsors@example.com","score":72,"reason":"Large student hackathon with API sponsor tiers."${matchFields(request)}}]}
+Field rules:
+- url: the page url exactly as given to you.
+- kind: exactly "hackathon" or exactly "club".
+- start_date, end_date: YYYY-MM-DD, or null when the page doesn't give the full date with year.
+- format: exactly "in person", "online" or "hybrid", or null.
+- audience: size as the page states it, or null.
+- sponsorship: what the page offers sponsors, with tier names and prices, at most 25 words, or null.
+- contact: a sponsorship email or contact URL copied exactly from the page, or null.
+- reason: one sentence, at most 20 words, on why it fits or not.${request ? '\n- match: exactly "yes", "partly", "no" or "unknown".' : ""}
 Never invent dates, numbers or contacts. Use null when the page doesn't say. ${STYLE}`,
     },
     {

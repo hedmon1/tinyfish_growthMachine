@@ -71,7 +71,8 @@ describe("prompts", () => {
     expect(scoreMessages(niche, [item])[0].content).not.toContain("match");
     const withReq = scoreMessages(niche, [item], "posts in Spanish")[0].content;
     expect(withReq).toContain('Special request from the growth team: "posts in Spanish"');
-    expect(withReq).toContain('"match":"yes, partly, no or unknown"');
+    expect(withReq).toContain('"match":"partly"');
+    expect(withReq).toContain('match: "yes" if it clearly meets the request');
     expect(eventScoreMessages("hackathons", getRegion("any")!, [], "2026-12-02", "agents track")[0].content).toContain(
       "agents track",
     );

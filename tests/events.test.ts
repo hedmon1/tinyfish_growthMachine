@@ -172,3 +172,35 @@ describe("events functions", () => {
     expect(body.spend.ai).toBeCloseTo(0.004);
   });
 });
+
+describe("normalizeKind (cheaper models echo placeholders)", () => {
+  it("reads clear answers and falls back to the searched type when unclear", async () => {
+    const { normalizeKind } = await import("../server/events");
+    expect(normalizeKind("club", "hackathons")).toBe("club");
+    expect(normalizeKind("Hackathon", "clubs")).toBe("hackathon");
+    expect(normalizeKind("AI Society", "hackathons")).toBe("club");
+    expect(normalizeKind("hackathon or club", "hackathons")).toBe("hackathon");
+    expect(normalizeKind("hackathon or club", "clubs")).toBe("club");
+    expect(normalizeKind(undefined, "clubs")).toBe("club");
+  });
+
+  it("keeps a page whose kind came back as the placeholder, and honors is_target given as a string", () => {
+    const page = { url: "https://x.devpost.com/", title: "X", text: "" };
+    const base = { url: page.url, name: "X", score: 70, reason: "r" };
+    const kept = cleanLeads("hackathons", [{ ...base, is_target: true, kind: "hackathon or club" }], [page], "2026-12-02");
+    expect(kept.leads).toHaveLength(1);
+    expect(kept.leads[0].kind).toBe("hackathon");
+    const dropped = cleanLeads("hackathons", [{ ...base, is_target: "false", kind: "hackathon" }], [page], "2026-12-02");
+    expect(dropped.leads).toHaveLength(0);
+  });
+});
+
+describe("ended hackathons in clubs mode", () => {
+  it("drops a past hackathon even when the search was for clubs", () => {
+    const page = { url: "https://lpchacks.example/", title: "LPC Hacks", text: "" };
+    const raw = [{ url: page.url, is_target: true, kind: "hackathon", name: "LPC Hacks", start_date: "2026-11-07", end_date: "2026-11-07", score: 68, reason: "r" }];
+    const out = cleanLeads("clubs", raw, [page], "2026-12-02");
+    expect(out.leads).toHaveLength(0);
+    expect(out.skipped[0].why).toBe("Already ended (2026-11-07).");
+  });
+});

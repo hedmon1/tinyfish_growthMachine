@@ -70,7 +70,7 @@ export function candidatesFrom(results: SearchResult[][], max: number): EventCan
 
 export type RawLead = {
   url?: string;
-  is_target?: boolean;
+  is_target?: boolean | string;
   name?: string;
   kind?: string;
   organizer?: string | null;
@@ -101,6 +101,19 @@ export function verifiedContact(contact: string | null | undefined, page: EventP
 }
 
 /**
+ * Reads the model's "kind". Cheaper models sometimes echo a placeholder like
+ * "hackathon or club"; then the search type decides.
+ */
+export function normalizeKind(raw: unknown, searched: EventKind): "hackathon" | "club" {
+  const k = typeof raw === "string" ? raw.toLowerCase() : "";
+  const club = k.includes("club") || k.includes("society");
+  const hack = k.includes("hackathon");
+  if (club && !hack) return "club";
+  if (hack && !club) return "hackathon";
+  return searched === "clubs" ? "club" : "hackathon";
+}
+
+/**
  * Turns model output into leads. Drops pages that aren't a hackathon or club,
  * hackathons that already ended, and any contact the page doesn't contain.
  */
@@ -119,14 +132,15 @@ export function cleanLeads(
       skipped.push({ url: page.url, title: page.title, why: "The model didn't return a result for this page." });
       continue;
     }
-    const leadKind = r.kind === "club" ? "club" : r.kind === "hackathon" ? "hackathon" : null;
-    if (!r.is_target || !leadKind) {
+    const leadKind = normalizeKind(r.kind, kind);
+    if (r.is_target === false || String(r.is_target).toLowerCase() === "false") {
       skipped.push({ url: page.url, title: page.title, why: str(r.reason) ?? "Not a hackathon or club page." });
       continue;
     }
     const start = typeof r.start_date === "string" && ISO_DATE.test(r.start_date) ? r.start_date : null;
     const end = typeof r.end_date === "string" && ISO_DATE.test(r.end_date) ? r.end_date : null;
-    if (kind === "hackathons" && leadKind === "hackathon") {
+    // Any hackathon that already ended is out, whichever mode found it.
+    if (leadKind === "hackathon") {
       const last = end ?? start;
       if (last && last < today) {
         skipped.push({ url: page.url, title: str(r.name) ?? page.title, why: `Already ended (${last}).` });

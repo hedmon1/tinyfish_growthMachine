@@ -22,14 +22,14 @@ All three run on TinyFish itself (TinySearch, TinyFetch, TinyMonitor), so the to
 
 | Action | TinyFish | AI (OpenRouter) |
 | --- | --- | --- |
-| One creator search (up to 15 profiles) | $0. Search and Fetch are free within the daily allowance | about $0.01 |
-| One outreach draft | $0 | under $0.01 |
-| One hackathon or club search (up to 10 pages) | $0 | about $0.02 |
-| One sponsorship email draft | $0 | under $0.01 |
+| One creator search (up to 15 profiles) | $0. Search and Fetch are free within the daily allowance | about $0.0005 (measured) |
+| One outreach draft | $0 | well under $0.001 |
+| One hackathon or club search (up to 10 pages) | $0 | $0.001 to $0.004 (measured) |
+| One sponsorship email draft | $0 | well under $0.001 |
 | Competitor Watch, 5 pages daily | $0.005 per run, about $0.75 a month | only when a page changes |
 | Check now (5 pages) | $0.025 | only when a page changes |
 
-The header shows what this browser session has spent.
+AI costs are with the default model, `deepseek/deepseek-v4.1-flash-1017`, measured on live runs on 2026-12-02. A frontier model like Claude Sonnet costs about 50 times more. The header shows what this browser session has spent.
 
 ## How it works
 
@@ -57,7 +57,7 @@ Type what you're after in the **Special request** box, for example "makes coding
 1. **Search.** The AI turns it into two extra search queries, which run first so matching results lead the list. Searches also pass the request to TinySearch as its `purpose`, which ranks results against it. If that AI step fails, the raw request is used as a query, so search still works.
 2. **Scoring.** Every creator or page is judged against the request: *Matches*, *Partly matches*, *Doesn't match*, or *Can't tell*, with a short note. A clear miss can't score above 40, so it sinks to the bottom. Drafts use the request as their angle when the result fits it.
 
-A request adds well under a cent of AI cost per search. It's capped at 300 characters.
+A request adds a fraction of a cent of AI cost per search. It's capped at 300 characters.
 
 ## Guardrails
 
@@ -101,7 +101,7 @@ npm test
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
 | `ACCESS_CODE` | The passcode people type to open the site |
 | `WEBHOOK_TOKEN` | A long random string (`openssl rand -hex 24`) |
-| `OPENROUTER_MODEL` | Optional. Defaults to `anthropic/claude-sonnet-5.5` |
+| `OPENROUTER_MODEL` | Optional. Defaults to `deepseek/deepseek-v4.1-flash-1017`. Set a stronger model such as `anthropic/claude-sonnet-5.5` for better judgment at about 50x the cost |
 
 3. Deploy, open the site, and press **Start watching** on the Competitor Watch tab. Monitors created from the deployed site get the webhook URL automatically. If you pressed Start watching locally first, press **Stop watching** and start again on the live site so the monitors get the webhook.
 

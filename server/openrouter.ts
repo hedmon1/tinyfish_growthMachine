@@ -1,6 +1,11 @@
 import { HttpError, requireEnv } from "./http";
 
-export const DEFAULT_MODEL = "anthropic/claude-sonnet-5.5";
+/**
+ * Pinned snapshot, so behavior doesn't shift under the app. About $0.02 per million
+ * input tokens and $0.20 per million output on OpenRouter (Dec 2026), roughly 1/50th
+ * of a frontier model. Override with OPENROUTER_MODEL.
+ */
+export const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 
 type Message = { role: "system" | "user"; content: string };
 
@@ -23,6 +28,9 @@ export async function chat(
         messages,
         max_tokens: opts.maxTokens ?? 1500,
         temperature: opts.temperature ?? 0.2,
+        // Short extraction and writing tasks: thinking only adds cost and time
+        // against Netlify's 60s limit, and can eat the max_tokens budget.
+        reasoning: { enabled: false },
         usage: { include: true },
       }),
       signal: AbortSignal.timeout(45_000),
