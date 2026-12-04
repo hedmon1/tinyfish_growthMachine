@@ -77,24 +77,18 @@ export default function App() {
         <details>
           <summary>How it works</summary>
           <p>
-            <b>Creator Finder</b> runs TinySearch over public TikTok and Instagram posts from the last six months,
-            reads each creator's public profile with TinyFetch while logged out, keeps accounts with 200 to 100k
-            followers, and asks an AI model to score fit for TinyFish's Ambassador Program. Search and Fetch are free,
-            so a search costs about a cent of AI. Contact details are only what creators list in their own bio.
-            Outreach is drafted on request and never sent by this app.
+            <b>Creator Finder:</b> TinySearch finds public TikTok and Instagram posts, TinyFetch reads each profile, AI
+            scores fit. Keeps 200 to 100k followers.
           </p>
           <p>
-            <b>Hackathons &amp; Clubs</b> searches Devpost, MLH, Luma and the open web for upcoming AI and student
-            hackathons, or for university AI and computer science clubs with sponsor pages. It reads each page with
-            TinyFetch, pulls out dates, size, sponsor tiers and the sponsorship contact, drops events that already ended,
-            and scores sponsorship fit. Contacts are kept only if they appear on the page. A sponsorship email is drafted
-            on request and never sent by this app.
+            <b>Hackathons &amp; Clubs:</b> TinySearch finds upcoming hackathons or club sponsor pages, TinyFetch reads
+            them, AI scores sponsorship fit. Contacts come only from the page.
           </p>
           <p>
-            <b>Competitor Watch</b> keeps a daily TinyMonitor Page Monitor on five competitor pricing pages. When a page
-            changes, it shows the diff, says whether the change matters, and names the TinyFish comparison post to
-            update. Five pages checked daily cost about $0.75 a month.
+            <b>Competitor Watch:</b> TinyMonitor checks 5 pricing pages daily. AI flags pricing changes and the post to
+            update.
           </p>
+          <p>Nothing is sent from this app.</p>
         </details>
         <p className="fine">Built on TinyFish APIs. Not an official TinyFish product.</p>
       </footer>

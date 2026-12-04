@@ -33,7 +33,7 @@ export function RequestBox({
   return (
     <label className="field request" htmlFor={id}>
       <span>
-        Special request <span className="muted">(optional)</span>
+        Must have <span className="muted">(optional)</span>
       </span>
       <input
         id={id}

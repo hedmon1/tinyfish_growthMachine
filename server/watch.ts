@@ -6,6 +6,7 @@ import { judgeMessages } from "./prompts";
 import { kv } from "./store";
 
 const MAX_DIFF_CHARS = 6000;
+export const MAX_HISTORY = 30;
 
 export const recordKey = (competitorId: string) => `watch:${competitorId}`;
 
@@ -18,6 +19,7 @@ export function emptyRecord(competitorId: string): WatchRecord {
     lastOutcome: null,
     lastChange: null,
     lastError: null,
+    history: [],
   };
 }
 
@@ -34,8 +36,14 @@ export async function loadAll(): Promise<{ competitor: Competitor; record: Watch
 }
 
 export function toRow(competitor: Competitor, record: WatchRecord): WatchRow {
-  const { lastText: _omit, ...rest } = record;
-  return { ...rest, name: competitor.name, url: competitor.url, posts: competitor.posts };
+  const { lastText: _omit, history = [], ...rest } = record;
+  return {
+    ...rest,
+    history: history.map(({ diff: _diff, ...entry }) => entry),
+    name: competitor.name,
+    url: competitor.url,
+    posts: competitor.posts,
+  };
 }
 
 /** Collapses whitespace so reflowed text doesn't count as a change. */
@@ -107,8 +115,13 @@ export async function applyCheck(
     }
   }
 
+  let history = record.history ?? [];
+  if (outcome === "changed" && lastChange && lastChange.relevant !== false) {
+    history = [lastChange, ...history].slice(0, MAX_HISTORY);
+  }
+
   return {
-    record: { ...record, lastText: next, lastCheckedAt: now, lastOutcome: outcome, lastChange, lastError: null },
+    record: { ...record, lastText: next, lastCheckedAt: now, lastOutcome: outcome, lastChange, lastError: null, history },
     cost,
   };
 }

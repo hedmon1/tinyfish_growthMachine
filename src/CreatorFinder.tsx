@@ -148,12 +148,8 @@ export default function CreatorFinder() {
         onChange={setRequest}
         disabled={busy}
         onSubmit={() => platforms.length > 0 && find()}
-        placeholder="e.g. makes coding tutorials in Spanish, or has reviewed an AI tool in a sponsored video"
+        placeholder="e.g. codes on camera, posts in Spanish"
       />
-      <p className="hint">
-        Searches public posts from the last six months, reads up to 15 public profiles, and keeps creators with 200 to
-        100k followers. A special request adds its own searches and is checked against every creator.
-      </p>
 
       <Progress phase={phase} noun={{ reading: "profiles", scoring: "creators" }} />
 

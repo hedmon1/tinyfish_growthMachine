@@ -4,7 +4,7 @@
 
 - **Creator Finder** finds TikTok and Instagram creators (200 to 100k followers) who build with AI, agents, automation or code. It scores each one for fit with TinyFish's Ambassador and Student programs and drafts outreach when you ask.
 - **Hackathons & Clubs** finds upcoming AI and student hackathons, or university AI and CS clubs that take sponsors. It pulls out dates, size, sponsor tiers and the sponsorship contact, scores sponsorship fit, and drafts a sponsorship email when you ask.
-- **Competitor Watch** checks Browserbase, Firecrawl, Apify, Browser Use and Exa pricing pages every day. When a price, free tier or limit changes, it says which TinyFish comparison post is now out of date.
+- **Competitor Watch** checks Browserbase, Firecrawl, Apify, Browser Use and Exa pricing pages every day. When a price, free tier or limit changes, it says which TinyFish comparison post is now out of date. **History** on each competitor shows its pricing changes over the last 3 months.
 
 Built on TinyFish APIs. Not an official TinyFish product.
 
@@ -27,6 +27,7 @@ All three run on TinyFish itself (TinySearch, TinyFetch, TinyMonitor), so the to
 | One hackathon or club search (up to 10 pages) | $0 | $0.001 to $0.004 (measured) |
 | One sponsorship email draft | $0 | well under $0.001 |
 | Competitor Watch, 5 pages daily | $0.005 per run, about $0.75 a month | only when a page changes |
+| Competitor history, 3 months | $0 (TinyFetch of archived copies) | about $0.0002 to $0.0004 per competitor, $0 when nothing changed |
 | Check now (5 pages) | $0.025 | only when a page changes |
 
 AI costs are with the default model, `deepseek/deepseek-v4.1-flash-1017`, measured on live runs on 2026-12-02. A frontier model like Claude Sonnet costs about 50 times more. The header shows what this browser session has spent.
@@ -50,6 +51,8 @@ AI costs are with the default model, `deepseek/deepseek-v4.1-flash-1017`, measur
 2. On the deployed site, TinyMonitor posts each daily result to `watch-webhook`. The app keeps the diff and TinyMonitor's own judgment. For relevant changes, it asks the AI model what TinyFish should do, naming the comparison post to update.
 3. **Check now** (`watch-run`) runs every monitor immediately and diffs against the last saved copy.
 4. **Stop watching** (`watch-stop`) deletes the monitors in TinyFish so they stop costing money.
+5. Every pricing change the monitor finds is also added to that competitor's change log (last 30 kept).
+6. **History** (`watch-history`) covers the 3 months before watching started. It lists the competitor's Internet Archive snapshots, picks up to 10 spread over the 3 months, and reads them with TinyFetch. The code pulls out the lines with prices, limits and credits, skips captures that came back incomplete, and compares each copy with the one before. Only pairs that differ go to the AI, which writes one line per real change. The monitor's latest copy is added as today. Archived copies are cached for good and the history for 12 hours. The timeline shows archive changes and the change log together, newest first.
 
 **Special requests (Creator Finder and Hackathons & Clubs)**
 

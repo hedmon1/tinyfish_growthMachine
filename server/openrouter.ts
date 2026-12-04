@@ -11,11 +11,10 @@ type Message = { role: "system" | "user"; content: string };
 
 export async function chat(
   messages: Message[],
-  opts: { maxTokens?: number; temperature?: number } = {},
+  opts: { maxTokens?: number; temperature?: number; timeoutMs?: number } = {},
 ): Promise<{ text: string; cost: number }> {
-  let res: Response;
-  try {
-    res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  const send = () =>
+    fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${requireEnv("OPENROUTER_API_KEY")}`,
@@ -33,11 +32,26 @@ export async function chat(
         reasoning: { enabled: false },
         usage: { include: true },
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
     });
+  const isTimeout = (err: unknown) => err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+  let res: Response;
+  try {
+    try {
+      res = await send();
+    } catch (err) {
+      // A dropped connection (not a timeout) is usually a stale pooled
+      // connection. One fresh attempt clears it.
+      if (isTimeout(err)) throw err;
+      res = await send();
+    }
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(504, "OpenRouter did not answer in time. Try again.");
+    if (isTimeout(err)) {
+      throw new HttpError(504, "OpenRouter did not answer in time. Try again.");
+    }
+    const cause = err instanceof Error ? ((err.cause as Error | undefined)?.message ?? err.message) : "";
+    throw new HttpError(502, `Could not reach OpenRouter. ${cause}`.trim());
   }
   if (res.status === 401) throw new HttpError(502, "OpenRouter rejected the API key. Check OPENROUTER_API_KEY.");
   if (res.status === 402) throw new HttpError(502, "OpenRouter says the account is out of credits.");

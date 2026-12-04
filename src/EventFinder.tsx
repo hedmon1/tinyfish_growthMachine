@@ -137,15 +137,10 @@ export default function EventFinder() {
         onSubmit={find}
         placeholder={
           kind === "hackathons"
-            ? "e.g. has a web scraping or agents track, in person, 200+ hackers"
-            : "e.g. runs its own hackathon, or already partners with AI startups"
+            ? "e.g. agents track, in person"
+            : "e.g. runs its own hackathon"
         }
       />
-      <p className="hint">
-        {kind === "hackathons"
-          ? "Finds upcoming AI and student hackathons on Devpost, MLH, Luma and the open web, drops ones that already ended, and reads up to 10 event pages."
-          : "Finds university AI and computer science clubs with sponsor pages or prospectuses, and reads up to 10 of them."}
-      </p>
 
       <Progress phase={phase} noun={{ reading: "pages", scoring: "pages" }} />
 

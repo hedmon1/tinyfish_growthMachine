@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { WatchRow } from "../shared/types";
+import type { ArchiveHistory, WatchRow } from "../shared/types";
 import { api, when } from "./api";
 
 type ListResponse = { rows: WatchRow[]; watching: boolean; webhook?: boolean };
@@ -34,18 +34,15 @@ export default function CompetitorWatch() {
 
   const changed = data?.rows.filter((r) => r.lastChange?.relevant) ?? [];
 
+  const lastChecked = data?.rows.map((r) => r.lastCheckedAt).filter(Boolean).sort().at(-1) ?? null;
+
   return (
     <section>
-      <p className="lede">
-        Checks Browserbase, Firecrawl, Apify, Browser Use and Exa pricing pages every day at 9am New York time with
-        TinyMonitor, and flags changes that make a TinyFish comparison post out of date. About $0.75 a month.
-      </p>
-
       {data && !data.watching && (
         <div className="callout">
-          <p>Not watching yet. Starting creates five monitors in the TinyFish account and saves today's pages as the baseline.</p>
+          <p>Checks 5 competitor pricing pages daily. About $0.75 a month.</p>
           <button className="primary" onClick={() => act("setup")} disabled={busy !== ""}>
-            {busy === "setup" ? "Creating monitors" : "Start watching"}
+            {busy === "setup" ? "Starting" : "Start watching"}
           </button>
         </div>
       )}
@@ -53,13 +50,11 @@ export default function CompetitorWatch() {
       {data?.watching && (
         <div className="toolbar">
           <button className="primary" onClick={() => act("run")} disabled={busy !== ""}>
-            {busy === "run" ? "Checking five pages" : "Check now"}
+            {busy === "run" ? "Checking" : "Check now"}
           </button>
           <span className="muted">
-            {changed.length > 0
-              ? `${changed.length} ${changed.length === 1 ? "change needs" : "changes need"} attention.`
-              : "No pricing changes that need attention."}
-            {data.webhook === false && " Daily results show here once the site is deployed. Locally, use Check now."}
+            {changed.length > 0 ? `${changed.length} ${changed.length === 1 ? "change" : "changes"}` : "No changes"}
+            {lastChecked && ` · checked ${when(lastChecked)}`}
           </span>
           <button className="quiet" onClick={() => act("stop")} disabled={busy !== ""}>
             {busy === "stop" ? "Stopping" : "Stop watching"}
@@ -74,9 +69,8 @@ export default function CompetitorWatch() {
           <thead>
             <tr>
               <th>Competitor</th>
-              <th>Last checked</th>
-              <th>What changed</th>
-              <th>What to do</th>
+              <th>Change</th>
+              <th>Update</th>
             </tr>
           </thead>
           <tbody>
@@ -90,31 +84,75 @@ export default function CompetitorWatch() {
   );
 }
 
-function status(r: WatchRow): { text: string; tone: "" | "alert" | "muted" | "bad" } {
+function status(r: WatchRow): { text: string; tone: "alert" | "muted" | "bad" } {
   if (!r.monitorId) return { text: "Not watching", tone: "muted" };
-  switch (r.lastOutcome) {
-    case null:
-      return { text: "Waiting for first check", tone: "muted" };
-    case "baseline":
-      return { text: "Baseline saved", tone: "muted" };
-    case "unchanged":
-      return r.lastChange
-        ? { text: `No changes since ${when(r.lastChange.at)}`, tone: "muted" }
-        : { text: "No changes", tone: "muted" };
-    case "changed":
-      return r.lastChange?.relevant === false
-        ? { text: "Small change, not pricing", tone: "muted" }
-        : { text: "Changed", tone: "alert" };
-    case "failed":
-      return { text: `Check failed. ${r.lastError ?? ""}`.trim(), tone: "bad" };
-  }
+  if (r.lastOutcome === "failed") return { text: `Check failed. ${r.lastError ?? ""}`.trim(), tone: "bad" };
+  if (r.lastOutcome === null) return { text: "Not checked yet", tone: "muted" };
+  if (r.lastChange?.relevant !== false && r.lastChange) return { text: `Changed ${when(r.lastChange.at)}`, tone: "alert" };
+  return { text: "No pricing change", tone: "muted" };
+}
+
+/** "2026-11-14" or an ISO time as "Nov 14". */
+function day(value: string): string {
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+type HistoryState =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "done"; archive: ArchiveHistory };
+
+function HistoryPanel({ row, state }: { row: WatchRow; state: HistoryState }) {
+  if (state.kind === "loading") return <p className="muted small">Reading archived copies of the page</p>;
+
+  const live = row.history.map((h) => ({ sort: h.at.slice(0, 10), when: day(h.at), summary: h.summary }));
+  const archive = state.kind === "done" ? state.archive : null;
+  const old = (archive?.changes ?? []).map((c) => ({ sort: c.to, when: `${day(c.from)} to ${day(c.to)}`, summary: c.summary }));
+  const entries = [...live, ...old].sort((a, b) => (a.sort < b.sort ? 1 : a.sort > b.sort ? -1 : 0));
+  const read = archive?.read ?? [];
+
+  return (
+    <div className="history">
+      {state.kind === "error" && <p className="error">{state.message}</p>}
+      {entries.length > 0 ? (
+        <ol>
+          {entries.map((e, i) => (
+            <li key={i}>
+              <span className="when">{e.when}</span>
+              <span>{e.summary}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        state.kind === "done" && <p className="muted small">No pricing changes found.</p>
+      )}
+      {read.length > 0 && (
+        <p className="muted small">
+          {read.length} archived copies compared, {day(read[0])} to {day(read[read.length - 1])}.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function WatchRowView({ row }: { row: WatchRow }) {
   const [showDiff, setShowDiff] = useState(false);
+  const [history, setHistory] = useState<HistoryState | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const s = status(row);
   const change = row.lastChange;
   const relevant = change?.relevant !== false;
+
+  function toggleHistory() {
+    const open = !showHistory;
+    setShowHistory(open);
+    if (!open || (history && history.kind !== "error")) return;
+    setHistory({ kind: "loading" });
+    api<{ history: ArchiveHistory }>("watch-history", { competitorId: row.competitorId })
+      .then((res) => setHistory({ kind: "done", archive: res.history }))
+      .catch((err) => setHistory({ kind: "error", message: (err as Error).message }));
+  }
 
   return (
     <>
@@ -123,32 +161,46 @@ function WatchRowView({ row }: { row: WatchRow }) {
           <a href={row.url} target="_blank" rel="noreferrer" className="handle">
             {row.name}
           </a>
-          <div className="muted small">Pricing page</div>
+          <div>
+            <button className="link" onClick={toggleHistory} aria-expanded={showHistory}>
+              {showHistory ? "Hide history" : "History"}
+            </button>
+          </div>
         </td>
-        <td className="nowrap">{when(row.lastCheckedAt)}</td>
         <td>
           <div className={`status ${s.tone}`}>{s.text}</div>
           {change && relevant && <div>{change.summary}</div>}
           {change && (
             <button className="link" onClick={() => setShowDiff((v) => !v)}>
-              {showDiff ? "Hide diff" : `Show diff from ${when(change.at)}`}
+              {showDiff ? "Hide diff" : "Diff"}
             </button>
           )}
         </td>
         <td>
-          {change && relevant ? <div>{change.action}</div> : <span className="muted">Nothing to do</span>}
-          <div className="small posts">
-            {row.posts.map((p) => (
-              <a key={p.url} href={p.url} target="_blank" rel="noreferrer">
-                {p.title}
-              </a>
-            ))}
-          </div>
+          {change && relevant && (
+            <>
+              <div>{change.action}</div>
+              <div className="small posts">
+                {row.posts.map((p) => (
+                  <a key={p.url} href={p.url} target="_blank" rel="noreferrer">
+                    {p.title}
+                  </a>
+                ))}
+              </div>
+            </>
+          )}
         </td>
       </tr>
+      {showHistory && history && (
+        <tr className="history-row">
+          <td colSpan={3}>
+            <HistoryPanel row={row} state={history} />
+          </td>
+        </tr>
+      )}
       {showDiff && change && (
         <tr className="diff-row">
-          <td colSpan={4}>
+          <td colSpan={3}>
             <pre className="diff">
               {change.diff.split("\n").map((line, i) => (
                 <span key={i} className={line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : ""}>

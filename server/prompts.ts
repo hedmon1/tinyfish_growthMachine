@@ -180,8 +180,8 @@ You get a unified diff of ${competitor.name}'s pricing page (${competitor.url}).
 Decide if the change matters: true only when a plan price, free tier, usage limit, included credits, plan name or headline feature changed. Rotating testimonials, dates, logos, cookie banners and layout text do not matter.
 
 Return only JSON: {"relevant":true,"summary":"...","action":"..."}
-- summary: at most 20 words, what changed, with the old and new numbers when present.
-- action: at most 24 words, what TinyFish's growth team should do now. Name the specific TinyFish post to update when one applies.
+- summary: at most 12 words, what changed, with the old and new numbers when present. Example: "Scale plan $49 to $59 a month."
+- action: at most 10 words. Example: "Update the pricing table in TinyFish vs Firecrawl."
 When relevant is false, summary says briefly what changed and action is "No action needed."
 ${STYLE}`,
     },
@@ -189,5 +189,41 @@ ${STYLE}`,
       role: "user" as const,
       content: `${tinyfishSummary ? `TinyMonitor's own note: ${tinyfishSummary}\n\n` : ""}${diff}`,
     },
+  ];
+}
+
+export function historyMessages(
+  competitor: Competitor,
+  diffs: { from: string; to: string; removed: string[]; added: string[] }[],
+) {
+  const body = diffs
+    .map((d) =>
+      [
+        `=== ${d.from} to ${d.to} ===`,
+        "Removed lines:",
+        ...(d.removed.length ? d.removed.map((l) => `- ${l}`) : ["(none)"]),
+        "Added lines:",
+        ...(d.added.length ? d.added.map((l) => `+ ${l}`) : ["(none)"]),
+      ].join("\n"),
+    )
+    .join("\n\n");
+  return [
+    {
+      role: "system" as const,
+      content: `You read changes to ${competitor.name}'s pricing page (${competitor.url}) for TinyFish's growth team.
+
+Each block compares two dated copies of the page and shows only the pricing lines that were removed and added. Text before ">" is the line above, for context.
+
+For each block, decide if a pricing detail really changed: a plan price, free tier, usage limit, included credits, per-unit rate, plan added or removed, or plan renamed. If the same numbers only moved or were reworded, or the lines are testimonials, FAQ text or banners, skip the block.
+
+Return only JSON. Example:
+{"changes":[{"from":"2026-09-12","to":"2026-10-03","summary":"Scale plan $199 to $249 a month."}]}
+- from and to: the block's two dates, copied exactly.
+- summary: at most 14 words, with the old and new numbers.
+- One entry per block at most. Skipped blocks get no entry.
+If no block has a real pricing change, return {"changes":[]}.
+${STYLE}`,
+    },
+    { role: "user" as const, content: body },
   ];
 }

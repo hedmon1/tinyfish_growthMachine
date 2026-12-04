@@ -442,9 +442,12 @@ table.watch {
 .watch tr:last-child td {
   border-bottom: 0;
 }
-.watch td:nth-child(3),
-.watch td:nth-child(4) {
-  width: 34%;
+.watch td:first-child {
+  width: 18%;
+}
+.watch td:nth-child(2),
+.watch td:nth-child(3) {
+  width: 41%;
 }
 .status {
   font-weight: 600;
@@ -577,4 +580,37 @@ table.watch {
 }
 .match.unknown b {
   color: var(--muted);
+}
+
+/* Competitor history */
+.history-row td {
+  background: #fbfaf8;
+  padding-top: 10px;
+  padding-bottom: 12px;
+}
+.history ol {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.history li {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+}
+.history .when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.history p {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .history li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }

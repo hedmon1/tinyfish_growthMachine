@@ -93,11 +93,28 @@ export type WatchRecord = {
   lastOutcome: WatchOutcome | null;
   lastChange: WatchChange | null;
   lastError: string | null;
+  /** Every pricing change seen since watching started, newest first. */
+  history?: WatchChange[];
 };
 
+/** A logged change without its diff, to keep the list small. */
+export type WatchLogEntry = Omit<WatchChange, "diff">;
+
 /** What the browser gets: the record without the stored page text. */
-export type WatchRow = Omit<WatchRecord, "lastText"> & {
+export type WatchRow = Omit<WatchRecord, "lastText" | "history"> & {
+  history: WatchLogEntry[];
   name: string;
   url: string;
   posts: { title: string; url: string }[];
+};
+
+/** A pricing change found by comparing two Internet Archive copies. */
+export type ArchiveChange = { from: string; to: string; summary: string };
+
+export type ArchiveHistory = {
+  competitorId: string;
+  builtAt: string;
+  /** Days (YYYY-MM-DD) of the archived copies that were read. */
+  read: string[];
+  changes: ArchiveChange[];
 };
